@@ -27,6 +27,9 @@ DISCORD_CLIENT_SECRET = os.getenv("ADMIN_DISCORD_CLIENT_SECRET", "").strip()
 DISCORD_REDIRECT_URI = os.getenv("ADMIN_DISCORD_REDIRECT_URI", "").strip()
 SESSION_SECRET = os.getenv("ADMIN_SESSION_SECRET", "").strip()
 ADMIN_OWNER_ID = os.getenv("ADMIN_OWNER_ID", "").strip()
+ADMIN_OWNER_IDS = {value.strip() for value in os.getenv("ADMIN_OWNER_IDS", "").split(",") if value.strip()}
+if ADMIN_OWNER_ID:
+    ADMIN_OWNER_IDS.add(ADMIN_OWNER_ID)
 DB_PATH = Path(config.DB_PATH).resolve()
 
 app = FastAPI(title="PartnerFlow Admin API", docs_url=None, redoc_url=None, openapi_url=None)
@@ -48,7 +51,8 @@ app.add_middleware(
 
 def settings_ready() -> bool:
     return bool(DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET and DISCORD_REDIRECT_URI
-                and len(SESSION_SECRET) >= 32 and ADMIN_OWNER_ID.isdigit())
+                and len(SESSION_SECRET) >= 32 and bool(ADMIN_OWNER_IDS)
+                and all(value.isdigit() for value in ADMIN_OWNER_IDS))
 
 def connect_db() -> sqlite3.Connection:
     if not DB_PATH.exists():
@@ -81,9 +85,9 @@ def connect_db() -> sqlite3.Connection:
     return con
 
 def is_allowed(user_id: str) -> bool:
-    if not ADMIN_OWNER_ID.isdigit():
+    if not ADMIN_OWNER_IDS or not all(value.isdigit() for value in ADMIN_OWNER_IDS):
         return False
-    if user_id == ADMIN_OWNER_ID:
+    if user_id in ADMIN_OWNER_IDS:
         return True
     with closing(connect_db()) as con:
         row = con.execute("SELECT 1 FROM admin_allowlist WHERE discord_id = ?", (user_id,)).fetchone()
@@ -100,8 +104,8 @@ def current_user(request: Request) -> dict:
 
 def owner_user(request: Request) -> dict:
     user = current_user(request)
-    if str(user["id"]) != ADMIN_OWNER_ID:
-        raise HTTPException(status_code=403, detail="Only the designated owner can manage admin access.")
+    if str(user["id"]) not in ADMIN_OWNER_IDS:
+        raise HTTPException(status_code=403, detail="Only a designated owner can manage admin access.")
     return user
 
 @app.middleware("http")
@@ -178,7 +182,7 @@ async def callback(request: Request, code: str = "", state: str = ""):
 def me(request: Request):
     user = current_user(request)
     return {"authenticated": True, "id": str(user["id"]), "username": user["username"],
-            "is_owner": str(user["id"]) == ADMIN_OWNER_ID}
+            "is_owner": str(user["id"]) in ADMIN_OWNER_IDS}
 
 @app.post("/api/logout")
 def logout(request: Request):
@@ -240,9 +244,8 @@ async def decide_review_from_dashboard(review_id: int, payload: ReviewDecisionIn
     user = current_user(request)
     actor_id = str(user["id"])
     # Review decisions are owner-only, even if other staff have dashboard access.
-    owner_ids = {str(value) for value in getattr(config, "OWNER_IDS", set())}
-    if actor_id != ADMIN_OWNER_ID or actor_id not in owner_ids:
-        raise HTTPException(status_code=403, detail="Only a configured bot owner can decide reviews.")
+    if actor_id not in ADMIN_OWNER_IDS:
+        raise HTTPException(status_code=403, detail="Only a configured dashboard owner can decide reviews.")
     if payload.action not in {"accept", "decline"}:
         raise HTTPException(status_code=422, detail="Action must be accept or decline.")
     if not await db.main_alive():
@@ -421,7 +424,7 @@ def validate_discord_id(value: str) -> str:
     value = value.strip()
     if not re.fullmatch(r"[0-9]{17,20}", value):
         raise HTTPException(status_code=422, detail="Enter a valid Discord user ID.")
-    if value == ADMIN_OWNER_ID:
+    if value in ADMIN_OWNER_IDS:
         raise HTTPException(status_code=400, detail="The owner account is managed separately.")
     return value
 
