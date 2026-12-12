@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -20,6 +20,8 @@ import config
 import db
 
 APP_ORIGIN = os.getenv("ADMIN_APP_ORIGIN", "https://partnerflowbot.github.io/partnerflow-dashboard").rstrip("/")
+_app_url = urlsplit(APP_ORIGIN)
+FRONTEND_ORIGIN = f"{_app_url.scheme}://{_app_url.netloc}"
 DISCORD_CLIENT_ID = os.getenv("ADMIN_DISCORD_CLIENT_ID", "").strip()
 DISCORD_CLIENT_SECRET = os.getenv("ADMIN_DISCORD_CLIENT_SECRET", "").strip()
 DISCORD_REDIRECT_URI = os.getenv("ADMIN_DISCORD_REDIRECT_URI", "").strip()
@@ -38,7 +40,7 @@ app.add_middleware(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[APP_ORIGIN],
+    allow_origins=[FRONTEND_ORIGIN],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
@@ -96,7 +98,7 @@ def owner_user(request: Request) -> dict:
 @app.middleware("http")
 async def protect_writes(request: Request, call_next):
     if request.method in {"POST", "DELETE"} and request.url.path.startswith("/api/"):
-        if request.headers.get("origin", "").rstrip("/") != APP_ORIGIN:
+        if request.headers.get("origin", "").rstrip("/") != FRONTEND_ORIGIN:
             return Response("Invalid request origin", status_code=403)
     return await call_next(request)
 
