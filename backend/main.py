@@ -171,10 +171,23 @@ def overview(request: Request):
     with closing(connect_db()) as con:
         def count(sql: str) -> int:
             return int(con.execute(sql).fetchone()[0])
+
+        def table_exists(name: str) -> bool:
+            return con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (name,),
+            ).fetchone() is not None
+
+        # Verification storage is optional: older bot database versions may not
+        # include it, so its absence must not break the entire overview response.
+        pending_verifications = (
+            count("SELECT COUNT(*) FROM verifications WHERE status='submitted'")
+            if table_exists("verifications") else 0
+        )
         return {
             "servers": count("SELECT COUNT(*) FROM bot_guilds"),
             "pending_reviews": count("SELECT COUNT(*) FROM reviews WHERE status='pending'"),
-            "pending_verifications": count("SELECT COUNT(*) FROM verifications WHERE status='submitted'"),
+            "pending_verifications": pending_verifications,
             "open_tickets": count("SELECT COUNT(*) FROM tickets WHERE status='open'"),
             "premium_servers": count("SELECT COUNT(*) FROM premium"),
             "unredeemed_codes": count("SELECT COUNT(*) FROM codes WHERE redeemed_at IS NULL"),
@@ -284,6 +297,11 @@ def bot_status(request: Request):
 def verifications(request: Request):
     current_user(request)
     with closing(connect_db()) as con:
+        exists = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verifications'"
+        ).fetchone()
+        if not exists:
+            return {"verifications": []}
         rows = con.execute("SELECT user_id,status,created_at FROM verifications WHERE status='submitted' ORDER BY created_at ASC LIMIT 100").fetchall()
     return {"verifications": [dict(row) for row in rows]}
 
