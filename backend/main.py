@@ -20,6 +20,11 @@ import config
 import db
 
 APP_ORIGIN = os.getenv("ADMIN_APP_ORIGIN", "https://partnerflowbot.github.io/partnerflow-dashboard").rstrip("/")
+# GitHub Pages project URLs must contain the repository path only once.
+# Normalize accidental duplicate suffixes so OAuth never redirects to a 404.
+_PAGES_PROJECT_PATH = "/partnerflow-dashboard"
+while APP_ORIGIN.endswith(_PAGES_PROJECT_PATH + _PAGES_PROJECT_PATH):
+    APP_ORIGIN = APP_ORIGIN[:-len(_PAGES_PROJECT_PATH)]
 DISCORD_CLIENT_ID = os.getenv("ADMIN_DISCORD_CLIENT_ID", "").strip()
 DISCORD_CLIENT_SECRET = os.getenv("ADMIN_DISCORD_CLIENT_SECRET", "").strip()
 DISCORD_REDIRECT_URI = os.getenv("ADMIN_DISCORD_REDIRECT_URI", "").strip()
