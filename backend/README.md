@@ -24,7 +24,7 @@ Set `PORT` to the port provided by the host, if Wispbyte supplies one.
 
 ## Required private environment variables
 - `ADMIN_API_ENABLED=1`
-- `ADMIN_APP_ORIGIN=https://011isaacobeng08-ux.github.io/partnerflow-dashboard`
+- `ADMIN_APP_ORIGIN=https://partnerflowbot.github.io/partnerflow-dashboard`
 - `ADMIN_DISCORD_CLIENT_ID`
 - `ADMIN_DISCORD_CLIENT_SECRET`
 - `ADMIN_DISCORD_REDIRECT_URI=https://YOUR-APP-HOST/auth/callback`
