@@ -63,6 +63,9 @@ def connect_db() -> sqlite3.Connection:
     admin_columns = {row[1] for row in con.execute("PRAGMA table_info(admin_allowlist)").fetchall()}
     if "username" not in admin_columns:
         con.execute("ALTER TABLE admin_allowlist ADD COLUMN username TEXT")
+    premium_columns = {row[1] for row in con.execute("PRAGMA table_info(premium)").fetchall()}
+    if "boost_multiplier" not in premium_columns:
+        con.execute("ALTER TABLE premium ADD COLUMN boost_multiplier REAL NOT NULL DEFAULT 3")
     con.execute("""CREATE TABLE IF NOT EXISTS admin_audit_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL,
         action TEXT NOT NULL, target_id TEXT,
@@ -298,6 +301,7 @@ def premium(request: Request):
         plans = con.execute("""
             SELECT p.guild_id, COALESCE(g.name, 'Unknown server') AS server_name,
                    p.plan, p.expires_at, p.activated_by, p.updated_at,
+                   COALESCE(p.boost_multiplier, 3) AS boost_multiplier,
                    (SELECT COUNT(*) FROM codes c
                     WHERE c.redeemed_guild_id = p.guild_id AND c.redeemed_at IS NOT NULL)
                     AS redeemed_code_count
@@ -314,6 +318,39 @@ def premium(request: Request):
             ORDER BY c.created_at DESC LIMIT 100
         """).fetchall()
     return {"premium": [dict(row) for row in plans], "codes": [dict(row) for row in codes]}
+
+class PremiumUpdateInput(BaseModel):
+    plan: str
+    boost_multiplier: float
+
+
+@app.post("/api/premium/{guild_id}")
+def update_premium(guild_id: int, payload: PremiumUpdateInput, request: Request):
+    owner = owner_user(request)
+    plan = payload.plan.strip().lower()
+    if plan not in {"weekly", "monthly", "lifetime"}:
+        raise HTTPException(status_code=422, detail="Choose weekly, monthly, or lifetime.")
+    if not 1 <= payload.boost_multiplier <= 20:
+        raise HTTPException(status_code=422, detail="Ad promotion must be between 1× and 20×.")
+    now_ts = int(__import__("time").time())
+    durations = {"weekly": 7 * 86400, "monthly": 30 * 86400, "lifetime": None}
+    expires_at = None if plan == "lifetime" else now_ts + durations[plan]
+    with closing(connect_db()) as con:
+        row = con.execute("SELECT guild_id FROM premium WHERE guild_id=?", (guild_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Premium server not found.")
+        con.execute(
+            "UPDATE premium SET plan=?, expires_at=?, updated_at=?, activated_by=?, boost_multiplier=? WHERE guild_id=?",
+            (plan, expires_at, now_ts, int(owner["id"]), float(payload.boost_multiplier), guild_id),
+        )
+        con.execute(
+            "INSERT INTO admin_audit_logs(actor_id,action,target_id) VALUES (?,?,?)",
+            (str(owner["id"]), "premium_updated", str(guild_id)),
+        )
+        con.commit()
+    return {"ok": True, "guild_id": guild_id, "plan": plan, "expires_at": expires_at,
+            "boost_multiplier": float(payload.boost_multiplier)}
+
 
 @app.get("/api/admins")
 def list_admins(request: Request):
