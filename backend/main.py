@@ -411,11 +411,6 @@ def list_admins(request: Request):
     owner_user(request)
     with closing(connect_db()) as con:
         rows = con.execute("SELECT discord_id,username,added_by,added_at FROM admin_allowlist ORDER BY added_at ASC").fetchall()
-    return {"owner_id": ADMIN_OWNER_ID, "admins": [dict(row) for row in rows]}@app.get("/api/admins")
-def list_admins(request: Request):
-    owner_user(request)
-    with closing(connect_db()) as con:
-        rows = con.execute("SELECT discord_id,username,added_by,added_at FROM admin_allowlist ORDER BY added_at ASC").fetchall()
     return {"owner_id": ADMIN_OWNER_ID, "admins": [dict(row) for row in rows]}
 
 class AdminInput(BaseModel):
