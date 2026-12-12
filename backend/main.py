@@ -66,6 +66,12 @@ def connect_db() -> sqlite3.Connection:
     premium_columns = {row[1] for row in con.execute("PRAGMA table_info(premium)").fetchall()}
     if "boost_multiplier" not in premium_columns:
         con.execute("ALTER TABLE premium ADD COLUMN boost_multiplier REAL NOT NULL DEFAULT 3")
+    con.execute("""CREATE TABLE IF NOT EXISTS admin_access_requests (
+        discord_id TEXT PRIMARY KEY, username TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        requested_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)),
+        reviewed_at INTEGER, reviewed_by TEXT
+    )""")
     con.execute("""CREATE TABLE IF NOT EXISTS admin_audit_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL,
         action TEXT NOT NULL, target_id TEXT,
@@ -144,9 +150,24 @@ async def callback(request: Request, code: str = "", state: str = ""):
         raise HTTPException(status_code=502, detail="Could not retrieve your Discord account.")
     profile = user_response.json()
     user_id = str(profile.get("id", ""))
-    if not user_id or not is_allowed(user_id):
+    if not user_id:
+        raise HTTPException(status_code=502, detail="Discord did not return a user ID.")
+    if not is_allowed(user_id):
+        username = str(profile.get("global_name") or profile.get("username") or "Discord user")[:80]
+        with closing(connect_db()) as con:
+            con.execute("""
+                INSERT INTO admin_access_requests(discord_id,username,status,requested_at,reviewed_at,reviewed_by)
+                VALUES (?,?, 'pending', CAST(strftime('%s','now') AS INTEGER), NULL, NULL)
+                ON CONFLICT(discord_id) DO UPDATE SET
+                    username=excluded.username,
+                    status=CASE WHEN admin_access_requests.status='approved' THEN 'approved' ELSE 'pending' END,
+                    requested_at=CASE WHEN admin_access_requests.status='approved' THEN admin_access_requests.requested_at ELSE excluded.requested_at END,
+                    reviewed_at=CASE WHEN admin_access_requests.status='approved' THEN admin_access_requests.reviewed_at ELSE NULL END,
+                    reviewed_by=CASE WHEN admin_access_requests.status='approved' THEN admin_access_requests.reviewed_by ELSE NULL END
+            """, (user_id, username))
+            con.commit()
         request.session.clear()
-        return RedirectResponse(APP_ORIGIN + "/?auth=denied", status_code=303)
+        return RedirectResponse(APP_ORIGIN + "/?auth=requested", status_code=303)
     request.session.clear()
     request.session["discord_user"] = {
         "id": user_id, "username": profile.get("global_name") or profile.get("username") or "Admin"
@@ -351,7 +372,46 @@ def update_premium(guild_id: int, payload: PremiumUpdateInput, request: Request)
             "boost_multiplier": float(payload.boost_multiplier)}
 
 
+@app.get("/api/admin-requests")
+def list_admin_requests(request: Request):
+    owner_user(request)
+    with closing(connect_db()) as con:
+        rows = con.execute("SELECT discord_id,username,requested_at FROM admin_access_requests WHERE status='pending' ORDER BY requested_at ASC").fetchall()
+    return {"requests": [dict(row) for row in rows]}
+
+class AdminRequestDecision(BaseModel):
+    action: str
+
+@app.post("/api/admin-requests/{discord_id}/decision")
+def decide_admin_request(discord_id: str, payload: AdminRequestDecision, request: Request):
+    owner = owner_user(request)
+    discord_id = validate_discord_id(discord_id)
+    if payload.action not in {"approve", "deny"}:
+        raise HTTPException(status_code=422, detail="Action must be approve or deny.")
+    now_ts = int(__import__("time").time())
+    with closing(connect_db()) as con:
+        row = con.execute("SELECT username,status FROM admin_access_requests WHERE discord_id=?", (discord_id,)).fetchone()
+        if row is None or row["status"] != "pending":
+            raise HTTPException(status_code=404, detail="Pending access request not found.")
+        if payload.action == "approve":
+            con.execute("INSERT OR IGNORE INTO admin_allowlist(discord_id,added_by,username) VALUES (?,?,?)",
+                        (discord_id, str(owner["id"]), row["username"]))
+            status = "approved"
+        else:
+            status = "denied"
+        con.execute("UPDATE admin_access_requests SET status=?,reviewed_at=?,reviewed_by=? WHERE discord_id=?",
+                    (status, now_ts, str(owner["id"]), discord_id))
+        con.execute("INSERT INTO admin_audit_logs(actor_id,action,target_id) VALUES (?,?,?)",
+                    (str(owner["id"]), "admin_request_"+status, discord_id))
+        con.commit()
+    return {"ok": True, "discord_id": discord_id, "status": status}
+
 @app.get("/api/admins")
+def list_admins(request: Request):
+    owner_user(request)
+    with closing(connect_db()) as con:
+        rows = con.execute("SELECT discord_id,username,added_by,added_at FROM admin_allowlist ORDER BY added_at ASC").fetchall()
+    return {"owner_id": ADMIN_OWNER_ID, "admins": [dict(row) for row in rows]}@app.get("/api/admins")
 def list_admins(request: Request):
     owner_user(request)
     with closing(connect_db()) as con:
