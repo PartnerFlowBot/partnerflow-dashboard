@@ -159,9 +159,10 @@ if(id==='premium'){
   const info=node('div','premium-server-info');
   info.append(node('b','',p.server_name||'Unknown server'),node('small','','Server ID: '+p.guild_id));
   top.append(info);
+  let editButton=null;
   if(window.pfUser&&window.pfUser.is_owner){
-   const edit=node('button','premium-edit','✎');edit.type='button';edit.title='Edit Premium settings';edit.setAttribute('aria-label','Edit '+(p.server_name||'server')+' Premium settings');
-   top.append(edit);
+   editButton=node('button','premium-edit','✎');editButton.type='button';editButton.title='Edit Premium settings';editButton.setAttribute('aria-label','Edit '+(p.server_name||'server')+' Premium settings');
+   top.append(editButton);
   }
   card.append(top);
   const meta=node('div','premium-meta');
@@ -187,7 +188,7 @@ if(id==='premium'){
     try{await api('/api/premium/'+encodeURIComponent(p.guild_id),{method:'POST',body:JSON.stringify({plan:plan.value,boost_multiplier:Number(boost.value)})});await loadPage('premium');}
     catch(error){alert(error.message||'Could not update Premium settings.');save.disabled=false;save.textContent='Save changes';}
    });
-   edit.addEventListener('click',()=>{editor.hidden=!editor.hidden;});
+   if(editButton)editButton.addEventListener('click',()=>{editor.hidden=!editor.hidden;});
    card.append(editor);
   }
   root.append(card);
