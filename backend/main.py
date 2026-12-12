@@ -19,7 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import config
 import db
 
-APP_ORIGIN = os.getenv("ADMIN_APP_ORIGIN", "https://011isaacobeng08-ux.github.io/partnerflow-dashboard").rstrip("/")
+APP_ORIGIN = os.getenv("ADMIN_APP_ORIGIN", "https://partnerflowbot.github.io/partnerflow-dashboard").rstrip("/")
 DISCORD_CLIENT_ID = os.getenv("ADMIN_DISCORD_CLIENT_ID", "").strip()
 DISCORD_CLIENT_SECRET = os.getenv("ADMIN_DISCORD_CLIENT_SECRET", "").strip()
 DISCORD_REDIRECT_URI = os.getenv("ADMIN_DISCORD_REDIRECT_URI", "").strip()
