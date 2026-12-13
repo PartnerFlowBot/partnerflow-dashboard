@@ -212,9 +212,12 @@ function renderMembers(servers){
 async function decideReview(reviewId,action,button){
  if(!window.pfUser){alert('Please sign in again before deciding a review.');return;}
  const verb=action==='accept'?'accept':'decline';
- const prompt=action==='accept'?'Accept this review?':'Decline this review? This follows the bot moderation workflow, including removing the ad and banning its submitter when known.';
- if(!confirm(prompt))return;
  const card=button.closest('.review-card');
+ const isReport=card?.dataset.kind==='report';
+ const prompt=isReport
+  ?(action==='accept'?'Approve this report? The reported ad and its posted copies will be removed.':'Decline this report? The ad will stay live.')
+  :(action==='accept'?'Accept this ad? It will be published.':'Decline this ad? It will be removed from PartnerFlow.');
+ if(!confirm(prompt))return;
  const buttons=card?card.querySelectorAll('button'):[];buttons.forEach(b=>b.disabled=true);
  try{
   const result=await api('/api/reviews/'+encodeURIComponent(reviewId)+'/decision',{method:'POST',body:JSON.stringify({action})});
@@ -264,6 +267,7 @@ function renderReviews(reviews){
  const list=node('div','data-list');
  reviews.forEach(r=>{
   const card=node('article','data-item review-card');
+  card.dataset.kind=String(r.kind||'filter').toLowerCase();
   const head=node('div','review-head');
   const title=node('b','',((r.kind||'review').toUpperCase()==='REPORT'?'Reported partnership':'Partnership filter review')+' · '+(r.guild_name||'Unknown server'));
   const kind=node('span','pill',String(r.kind||'filter').toUpperCase());
@@ -273,11 +277,12 @@ function renderReviews(reviews){
   const flags=Array.isArray(r.flags)?r.flags:[];
   if(flags.length){const flagrow=node('div','review-flags');flags.forEach(flag=>flagrow.append(node('span','tag',typeof flag==='string'?flag:JSON.stringify(flag))));card.append(flagrow);}
   else card.append(node('small','muted','No moderation flags recorded.'));
-  const note=node('small','review-note',String(r.kind||'filter').toLowerCase()==='report'?'Accept dismisses the report and leaves the ad live. Decline removes the ad and bans the advertiser when known.':'Accept publishes the ad. Decline removes it and bans the submitter when known.');
+  const note=node('small','review-note',String(r.kind||'filter').toLowerCase()==='report'?'Approve report removes the reported ad and its posted copies. Decline report dismisses the report and leaves the ad live.':'Accept publishes the ad. Decline removes the held ad.');
   card.append(note);
   const actions=node('div','review-actions');
-  const accept=node('button','btn primary','Accept');accept.type='button';accept.addEventListener('click',()=>decideReview(r.id,'accept',accept));
-  const decline=node('button','btn danger','Decline');decline.type='button';decline.addEventListener('click',()=>decideReview(r.id,'decline',decline));
+  const isReport=String(r.kind||'filter').toLowerCase()==='report';
+  const accept=node('button','btn primary',isReport?'Approve report':'Accept');accept.type='button';accept.addEventListener('click',()=>decideReview(r.id,'accept',accept));
+  const decline=node('button','btn danger',isReport?'Decline report':'Decline');decline.type='button';decline.addEventListener('click',()=>decideReview(r.id,'decline',decline));
   actions.append(accept,decline);card.append(actions);list.append(card);
  });root.append(list);
 }
