@@ -322,7 +322,7 @@ def premium(request: Request):
     current_user(request)
     with closing(connect_db()) as con:
         plans = con.execute("""
-            SELECT p.guild_id, COALESCE(g.name, 'Unknown server') AS server_name,
+            SELECT CAST(p.guild_id AS TEXT) AS guild_id, COALESCE(g.name, 'Unknown server') AS server_name,
                    p.plan, p.expires_at, p.activated_by, p.updated_at,
                    COALESCE(p.boost_multiplier, 3) AS boost_multiplier,
                    (SELECT COUNT(*) FROM codes c
