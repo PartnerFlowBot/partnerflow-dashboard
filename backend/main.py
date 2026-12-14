@@ -81,6 +81,10 @@ def connect_db() -> sqlite3.Connection:
         action TEXT NOT NULL, target_id TEXT,
         created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
     )""")
+    con.execute("""CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY, value TEXT NOT NULL
+    )""")
+    con.execute("INSERT OR IGNORE INTO app_settings(key,value) VALUES ('ad_rotation_seconds','40')")
     con.commit()
     return con
 
@@ -374,6 +378,41 @@ def update_premium(guild_id: int, payload: PremiumUpdateInput, request: Request)
     return {"ok": True, "guild_id": guild_id, "plan": plan, "expires_at": expires_at,
             "boost_multiplier": float(payload.boost_multiplier)}
 
+
+
+@app.get("/api/settings/ad-rotation")
+def get_ad_rotation_settings(request: Request):
+    current_user(request)
+    with closing(connect_db()) as con:
+        row = con.execute("SELECT value FROM app_settings WHERE key='ad_rotation_seconds'").fetchone()
+    try:
+        seconds = int(row["value"]) if row else 40
+    except (TypeError, ValueError):
+        seconds = 40
+    return {"seconds": max(10, min(seconds, 3600))}
+
+
+class AdRotationUpdateInput(BaseModel):
+    seconds: int
+
+
+@app.post("/api/settings/ad-rotation")
+def update_ad_rotation_settings(payload: AdRotationUpdateInput, request: Request):
+    owner = owner_user(request)
+    if not 10 <= payload.seconds <= 3600:
+        raise HTTPException(status_code=422, detail="Ad rotation must be between 10 and 3600 seconds.")
+    with closing(connect_db()) as con:
+        con.execute(
+            "INSERT INTO app_settings(key,value) VALUES ('ad_rotation_seconds',?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (str(payload.seconds),),
+        )
+        con.execute(
+            "INSERT INTO admin_audit_logs(actor_id,action,target_id) VALUES (?,?,?)",
+            (str(owner["id"]), "ad_rotation_updated", str(payload.seconds)),
+        )
+        con.commit()
+    return {"ok": True, "seconds": payload.seconds}
 
 @app.get("/api/admin-requests")
 def list_admin_requests(request: Request):
