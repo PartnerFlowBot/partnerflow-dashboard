@@ -193,7 +193,7 @@ if(id==='premium'){
  const codes=d.codes.map(code=>dataItem('Code '+code.code,(code.server_name||'Not redeemed to a known server')+' · '+code.plan+' · '+(code.redeemed_at?'Redeemed':'Unredeemed')));
  listBox('premium-codes',codes,'No Premium codes found.');
 }
-if(id==='settings'){try{const rotation=await api('/api/settings/ad-rotation');document.getElementById('ad-rotation-seconds').value=rotation.seconds;document.getElementById('ad-rotation-status').textContent='Current rotation: 2 ads every '+rotation.seconds+' seconds.';}catch(error){document.getElementById('ad-rotation-status').textContent='Could not load rotation setting: '+error.message;}}
+if(id==='settings'){document.getElementById('ad-rotation-form').hidden=!(window.pfUser&&window.pfUser.is_owner);try{const rotation=await api('/api/settings/ad-rotation');document.getElementById('ad-rotation-seconds').value=rotation.seconds;document.getElementById('ad-rotation-status').textContent='Current rotation: 2 ads every '+rotation.seconds+' seconds.';}catch(error){document.getElementById('ad-rotation-status').textContent='Could not load rotation setting: '+error.message;}}
 if(id==='activity'){const d=await api('/api/audit');renderAudit('audit-list',d.events);}
 if(id==='account'){await loadAdmins();}
 }catch(e){const map={overview:'overview-audit',servers:'servers-body',partnerships:'reviews-list',verification:'verification-list',tickets:'tickets-body',premium:'premium-list',activity:'audit-list'};const el=document.getElementById(map[id]);if(el)el.textContent=e.message;if(id==='account')document.getElementById('admin-message').textContent=e.message;}}
