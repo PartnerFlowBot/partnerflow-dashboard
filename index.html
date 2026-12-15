@@ -173,7 +173,7 @@ if(id==='premium'){
    [['weekly','Weekly · 7 days'],['monthly','Monthly · 30 days'],['lifetime','Lifetime · no expiry']].forEach(([value,label])=>{const opt=node('option','',label);opt.value=value;plan.append(opt);});
    plan.value=p.plan||'weekly';planWrap.append(plan);
    const boostWrap=node('div');boostWrap.append(node('label','','Ad promotion multiplier'));
-   const boost=node('input');boost.type='number';boost.name='boost_multiplier';boost.min='1';boost.max='20';boost.step='0.1';boost.required=true;boost.value=String(Number(p.boost_multiplier??3));boostWrap.append(boost);
+   const boost=node('input');boost.type='number';boost.name='boost_multiplier';boost.min='1';boost.max='10000';boost.step='0.1';boost.required=true;boost.value=String(Number(p.boost_multiplier??3));boostWrap.append(boost);
    grid.append(planWrap,boostWrap);editor.append(grid);
    editor.append(node('small','premium-editor-note','Changing the plan restarts its term from today. Boost changes affect how often this server’s ad is selected.'));
    const actions=node('div','premium-editor-actions');
