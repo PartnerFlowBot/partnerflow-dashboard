@@ -358,7 +358,7 @@ def update_premium(guild_id: int, payload: PremiumUpdateInput, request: Request)
     if plan not in {"weekly", "monthly", "lifetime"}:
         raise HTTPException(status_code=422, detail="Choose weekly, monthly, or lifetime.")
     if not 1 <= payload.boost_multiplier <= 10000:
-        raise HTTPException(status_code=422, detail="Ad promotion must be between 1× and 20×.")
+        raise HTTPException(status_code=422, detail="Ad promotion must be between 1× and 10,000×.")
     now_ts = int(__import__("time").time())
     durations = {"weekly": 7 * 86400, "monthly": 30 * 86400, "lifetime": None}
     expires_at = None if plan == "lifetime" else now_ts + durations[plan]
