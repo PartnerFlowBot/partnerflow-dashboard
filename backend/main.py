@@ -84,7 +84,7 @@ def connect_db() -> sqlite3.Connection:
     con.execute("""CREATE TABLE IF NOT EXISTS app_settings (
         key TEXT PRIMARY KEY, value TEXT NOT NULL
     )""")
-    con.execute("INSERT OR IGNORE INTO app_settings(key,value) VALUES ('ad_rotation_seconds','40')")
+    con.execute("INSERT OR IGNORE INTO app_settings(key,value) VALUES ('ad_rotation_seconds','30')")
     con.commit()
     return con
 
@@ -386,9 +386,9 @@ def get_ad_rotation_settings(request: Request):
     with closing(connect_db()) as con:
         row = con.execute("SELECT value FROM app_settings WHERE key='ad_rotation_seconds'").fetchone()
     try:
-        seconds = int(row["value"]) if row else 40
+        seconds = int(row["value"]) if row else 30
     except (TypeError, ValueError):
-        seconds = 40
+        seconds = 30
     return {"seconds": max(10, min(seconds, 3600))}
 
 
